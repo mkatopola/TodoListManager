@@ -40,7 +40,24 @@ It demonstrates key C++ concepts including classes, the Standard Template Librar
 - `<filesystem>`
 
 
-# Useful Websites Resources
+# How to Compile and Run
+
+1. Open a terminal in the project folder that contains `main.cpp`.
+2. Compile with a C++17 compiler:
+
+   ```bash
+   g++ -std=c++17 main.cpp -o todolist
+   ```
+
+3. Run the program:
+
+   ```bash
+   ./todolist
+   ```
+
+On Windows, run `todolist.exe` instead. The program saves task lists as `.txt` files in the folder you run it from, so start it from the project folder to keep your files together.
+
+# Useful Websites
 
 - [C++ Reference – std::vector](https://en.cppreference.com/w/cpp/container/vector)
 - [C++ Reference – File Input/Output](https://en.cppreference.com/w/cpp/io/basic_fstream)
