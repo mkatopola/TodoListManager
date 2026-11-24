@@ -10,11 +10,15 @@
 //  - Reading from and writing to a file
 // ============================================================
 
-#include <iostream>
-#include <string>
-#include <vector>
-#include <fstream>
+#include <algorithm>
+#include <cctype>
 #include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <limits>
+#include <string>
+#include <utility>
+#include <vector>
 
 using namespace std;
 namespace fs = std::filesystem;
@@ -29,27 +33,32 @@ private:
     bool completed;
 
 public:
+    // Constructor: creates a task with a description and completion flag.
     Task(const string &desc, bool isCompleted = false)
     {
         description = desc;
         completed = isCompleted;
     }
 
+    // Marks this task as completed.
     void markComplete()
     {
         completed = true;
     }
 
+    // Returns true when this task is completed.
     bool isCompleted() const
     {
         return completed;
     }
 
+    // Returns the task description.
     string getDescription() const
     {
         return description;
     }
 
+    // Prints one task with its list number, status box, and description.
     void display(int index) const
     {
         cout << index << ". ";
@@ -77,6 +86,57 @@ void saveTasks(const vector<Task> &tasks);
 void loadTasks(vector<Task> &tasks);
 
 // ------------------------------------------------------------
+// Input and string helpers
+// ------------------------------------------------------------
+
+// Reads one integer from cin and discards the rest of the line.
+// Returns false when the input is not a number.
+bool readInt(int &value)
+{
+    int temp;
+    if (!(cin >> temp))
+    {
+        cin.clear();
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+        return false;
+    }
+
+    cin.ignore(numeric_limits<streamsize>::max(), '\n');
+    value = temp;
+    return true;
+}
+
+// Removes leading and trailing whitespace from a string.
+string trim(const string &text)
+{
+    size_t start = text.find_first_not_of(" \t\r\n");
+    if (start == string::npos)
+    {
+        return "";
+    }
+
+    size_t end = text.find_last_not_of(" \t\r\n");
+    return text.substr(start, end - start + 1);
+}
+
+// Returns true when the filename ends in .txt (in any letter case).
+bool hasTxtExtension(const string &filename)
+{
+    if (filename.size() < 4)
+    {
+        return false;
+    }
+
+    string extension = filename.substr(filename.size() - 4);
+    for (char &c : extension)
+    {
+        c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+    }
+
+    return extension == ".txt";
+}
+
+// ------------------------------------------------------------
 // Main function
 // ------------------------------------------------------------
 int main()
@@ -88,18 +148,13 @@ int main()
     {
         showMenu();
         cout << "Enter your choice: ";
-        cin >> choice;
 
         // Protect against non-numeric input
-        if (cin.fail())
+        if (!readInt(choice))
         {
-            cin.clear();
-            cin.ignore(10000, '\n');
             cout << "Invalid input. Please enter a number.\n\n";
             continue;
         }
-
-        cin.ignore(10000, '\n');
 
         if (choice == 1)
         {
@@ -182,6 +237,7 @@ void addTask(vector<Task> &tasks)
     string description;
     cout << "Enter task description: ";
     getline(cin, description);
+    description = trim(description);
 
     if (description.empty())
     {
@@ -206,10 +262,13 @@ void completeTask(vector<Task> &tasks)
 
     listTasks(tasks);
 
-    int index;
+    int index = 0;
     cout << "Enter the number of the task to mark as complete: ";
-    cin >> index;
-    cin.ignore(10000, '\n');
+    if (!readInt(index))
+    {
+        cout << "Invalid input.\n";
+        return;
+    }
 
     if (index < 1 || index > static_cast<int>(tasks.size()))
     {
@@ -234,10 +293,13 @@ void deleteTask(vector<Task> &tasks)
 
     listTasks(tasks);
 
-    int index;
+    int index = 0;
     cout << "Enter the number of the task to delete: ";
-    cin >> index;
-    cin.ignore(10000, '\n');
+    if (!readInt(index))
+    {
+        cout << "Invalid input.\n";
+        return;
+    }
 
     if (index < 1 || index > static_cast<int>(tasks.size()))
     {
@@ -261,18 +323,26 @@ void saveTasks(const vector<Task> &tasks)
         return;
     }
 
-    // Collect existing .txt files
+    // Collect existing .txt files so the user can see what is already saved
     vector<string> files;
-    for (const auto &entry : fs::directory_iterator("."))
+    try
     {
-        if (entry.is_regular_file())
+        for (const auto &entry : fs::directory_iterator("."))
         {
-            string filename = entry.path().filename().string();
-            if (filename.size() > 4 && filename.substr(filename.size() - 4) == ".txt")
+            if (entry.is_regular_file())
             {
-                files.push_back(filename);
+                string filename = entry.path().filename().string();
+                if (filename.size() > 4 && hasTxtExtension(filename))
+                {
+                    files.push_back(filename);
+                }
             }
         }
+        sort(files.begin(), files.end());
+    }
+    catch (const fs::filesystem_error &)
+    {
+        cout << "Warning: Could not list the current directory.\n";
     }
 
     // Showing existing files
@@ -290,6 +360,7 @@ void saveTasks(const vector<Task> &tasks)
     string filename;
     cout << "Enter filename: ";
     getline(cin, filename);
+    filename = trim(filename);
 
     if (filename.empty())
     {
@@ -297,17 +368,20 @@ void saveTasks(const vector<Task> &tasks)
         return;
     }
 
-    filename += ".txt";
+    // Do not create names like "tasks.txt.txt"
+    if (!hasTxtExtension(filename))
+    {
+        filename += ".txt";
+    }
 
     // Warning if file already exists
     if (fs::exists(filename))
     {
-        char confirm;
+        string answer;
         cout << "File \"" << filename << "\" already exists. Overwrite? (y/n): ";
-        cin >> confirm;
-        cin.ignore(10000, '\n');
+        getline(cin, answer);
 
-        if (confirm != 'y' && confirm != 'Y')
+        if (answer.empty() || (answer[0] != 'y' && answer[0] != 'Y'))
         {
             cout << "Save cancelled.\n";
             return;
@@ -341,17 +415,26 @@ void loadTasks(vector<Task> &tasks)
 {
     vector<string> files;
 
-    // Collect all .txt files
-    for (const auto &entry : fs::directory_iterator("."))
+    // Collect all .txt files so the user can choose one
+    try
     {
-        if (entry.is_regular_file())
+        for (const auto &entry : fs::directory_iterator("."))
         {
-            string filename = entry.path().filename().string();
-            if (filename.size() > 4 && filename.substr(filename.size() - 4) == ".txt")
+            if (entry.is_regular_file())
             {
-                files.push_back(filename);
+                string filename = entry.path().filename().string();
+                if (filename.size() > 4 && hasTxtExtension(filename))
+                {
+                    files.push_back(filename);
+                }
             }
         }
+        sort(files.begin(), files.end());
+    }
+    catch (const fs::filesystem_error &e)
+    {
+        cout << "Error reading the current directory: " << e.what() << "\n";
+        return;
     }
 
     if (files.empty())
@@ -368,10 +451,13 @@ void loadTasks(vector<Task> &tasks)
     }
 
     // Ask user to choose
-    int choice;
+    int choice = 0;
     cout << "\nEnter the number of the file to load: ";
-    cin >> choice;
-    cin.ignore(10000, '\n');
+    if (!readInt(choice))
+    {
+        cout << "Invalid input.\n";
+        return;
+    }
 
     if (choice < 1 || choice > static_cast<int>(files.size()))
     {
@@ -389,21 +475,59 @@ void loadTasks(vector<Task> &tasks)
         return;
     }
 
-    // Clear current list before loading
-    tasks.clear();
-
+    // Parse into a temporary list so a bad file cannot erase the current tasks
+    vector<Task> loadedTasks;
+    int skippedLines = 0;
     string line;
+
     while (getline(file, line))
     {
+        // Remove the carriage return left by Windows-formatted files
+        if (!line.empty() && line.back() == '\r')
+        {
+            line.pop_back();
+        }
+
         if (line.empty())
+        {
             continue;
+        }
+
+        // Expected format: "0 description" or "1 description"
+        if (line.size() < 3 ||
+            (line[0] != '0' && line[0] != '1') ||
+            !isspace(static_cast<unsigned char>(line[1])))
+        {
+            skippedLines++;
+            continue;
+        }
 
         bool isCompleted = (line[0] == '1');
-        string description = line.substr(2);
+        string description = trim(line.substr(2));
 
-        tasks.push_back(Task(description, isCompleted));
+        if (description.empty())
+        {
+            skippedLines++;
+            continue;
+        }
+
+        loadedTasks.push_back(Task(description, isCompleted));
     }
 
     file.close();
-    cout << "Successfully loaded " << tasks.size() << " task(s) from \"" << filename << "\".\n";
+
+    if (loadedTasks.empty() && skippedLines > 0)
+    {
+        cout << "No valid tasks found in \"" << filename << "\". Current list unchanged.\n";
+        return;
+    }
+
+    tasks = std::move(loadedTasks);
+
+    cout << "Successfully loaded " << tasks.size() << " task(s) from \"" << filename << "\".";
+    if (skippedLines > 0)
+    {
+        cout << " Skipped " << skippedLines << " invalid line(s).";
+    }
+    cout << "\n";
 }
